@@ -1,0 +1,8 @@
+build/
+output/*.json
+test/
+*.log
+.claude
+test
+.cache/
+compile_commands.json
