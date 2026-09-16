@@ -26,10 +26,9 @@ void Dashboard::run() {
     auto screen = ftxui::ScreenInteractive::Fullscreen();
 
     auto renderer = ftxui::Renderer([this] {
-        const auto calls   = stats_->topCalls(10);
-        const uint64_t total = stats_->totalCalls();
-        const double runtime = stats_->runtimeSeconds();
-        const uint64_t maxCount = calls.empty() ? 1 : calls[0].second;
+        const TraceSnapshot snapshot = stats_->snapshot(pid_, processName_);
+        const auto& calls = snapshot.topSyscalls;
+        const uint64_t maxCount = calls.empty() ? 1 : calls[0].count;
 
         auto header = ftxui::hbox({
             ftxui::text(" SysTrace ") | ftxui::bold | ftxui::color(ftxui::Color::Cyan),
@@ -38,16 +37,16 @@ void Dashboard::run() {
         }) | ftxui::bgcolor(ftxui::Color::Blue);
 
         auto info = ftxui::hbox({
-            ftxui::text(std::format(" PID: {}", pid_))
+            ftxui::text(std::format(" PID: {}", snapshot.pid))
                 | ftxui::color(ftxui::Color::Yellow),
             ftxui::text("  |  "),
-            ftxui::text(std::format("Process: {}", processName_))
+            ftxui::text(std::format("Process: {}", snapshot.processName))
                 | ftxui::color(ftxui::Color::Green),
             ftxui::text("  |  "),
-            ftxui::text(std::format("Runtime: {:.1f}s", runtime))
+            ftxui::text(std::format("Runtime: {:.1f}s", snapshot.runtimeSeconds))
                 | ftxui::color(ftxui::Color::Cyan),
             ftxui::text("  |  "),
-            ftxui::text(std::format("Total Calls: {}", total))
+            ftxui::text(std::format("Total Calls: {}", snapshot.totalCalls))
                 | ftxui::color(ftxui::Color::Magenta),
         });
 

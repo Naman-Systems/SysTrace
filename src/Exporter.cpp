@@ -5,28 +5,38 @@
 
 namespace systrace {
 
-void Exporter::exportJSON(const Statistics& stats,
-                          pid_t pid,
-                          const std::string& processName,
-                          const std::string& outputPath) const {
+bool JsonExporter::exportData(const TraceSnapshot& snapshot,
+                              const std::string& path) {
     nlohmann::json j;
-    j["pid"]             = pid;
-    j["process"]         = processName;
-    j["total_calls"]     = stats.totalCalls();
-    j["runtime_seconds"] = stats.runtimeSeconds();
+    j["pid"]             = snapshot.pid;
+    j["process"]         = snapshot.processName;
+    j["total_calls"]     = snapshot.totalCalls;
+    j["runtime_seconds"] = snapshot.runtimeSeconds;
 
-    auto calls = stats.topCalls(1000);
     auto callArray = nlohmann::json::array();
-    for (const auto& [name, count] : calls) {
-        callArray.push_back({{"syscall", name}, {"count", count}});
+    for (const auto& call : snapshot.topSyscalls) {
+        callArray.push_back({{"syscall", call.name}, {"count", call.count}});
     }
     j["syscalls"] = std::move(callArray);
 
-    std::ofstream out(outputPath);
+    std::ofstream out(path);
     if (!out.is_open()) {
+        return false;
+    }
+
+    out << j.dump(4) << '\n';
+    return true;
+}
+
+void JsonExporter::exportJSON(const Statistics& stats,
+                              pid_t pid,
+                              const std::string& processName,
+                              const std::string& outputPath) {
+    TraceSnapshot snapshot = stats.snapshot(pid, processName);
+    nlohmann::json j;
+    if (!exportData(snapshot, outputPath)) {
         throw std::runtime_error("Cannot open output file: " + outputPath);
     }
-    out << j.dump(4) << '\n';
 }
 
 } // namespace systrace

@@ -1,0 +1,14 @@
+# Target labels
+ ftxui-populate
+# Source files and their labels
+/home/naman/Music/SysTrace/build-refactor/_deps/ftxui-subbuild/CMakeFiles/ftxui-populate
+/home/naman/Music/SysTrace/build-refactor/_deps/ftxui-subbuild/CMakeFiles/ftxui-populate.rule
+/home/naman/Music/SysTrace/build-refactor/_deps/ftxui-subbuild/CMakeFiles/ftxui-populate-complete.rule
+/home/naman/Music/SysTrace/build-refactor/_deps/ftxui-subbuild/ftxui-populate-prefix/src/ftxui-populate-stamp/ftxui-populate-build.rule
+/home/naman/Music/SysTrace/build-refactor/_deps/ftxui-subbuild/ftxui-populate-prefix/src/ftxui-populate-stamp/ftxui-populate-configure.rule
+/home/naman/Music/SysTrace/build-refactor/_deps/ftxui-subbuild/ftxui-populate-prefix/src/ftxui-populate-stamp/ftxui-populate-download.rule
+/home/naman/Music/SysTrace/build-refactor/_deps/ftxui-subbuild/ftxui-populate-prefix/src/ftxui-populate-stamp/ftxui-populate-install.rule
+/home/naman/Music/SysTrace/build-refactor/_deps/ftxui-subbuild/ftxui-populate-prefix/src/ftxui-populate-stamp/ftxui-populate-mkdir.rule
+/home/naman/Music/SysTrace/build-refactor/_deps/ftxui-subbuild/ftxui-populate-prefix/src/ftxui-populate-stamp/ftxui-populate-patch_disconnected.rule
+/home/naman/Music/SysTrace/build-refactor/_deps/ftxui-subbuild/ftxui-populate-prefix/src/ftxui-populate-stamp/ftxui-populate-test.rule
+/home/naman/Music/SysTrace/build-refactor/_deps/ftxui-subbuild/ftxui-populate-prefix/src/ftxui-populate-stamp/ftxui-populate-update_disconnected.rule

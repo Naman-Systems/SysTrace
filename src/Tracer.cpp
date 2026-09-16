@@ -1,6 +1,9 @@
 #include "Tracer.hpp"
+#include "core/SyscallEvent.hpp"
+#include "SyscallTable.hpp"
 #include <cerrno>
 #include <cstring>
+#include <chrono>
 #include <sys/ptrace.h>
 #include <sys/user.h>
 #include <sys/wait.h>
@@ -8,8 +11,8 @@
 
 namespace systrace {
 
-Tracer::Tracer(std::unique_ptr<Process> process, std::shared_ptr<Statistics> stats)
-    : process_(std::move(process)), stats_(std::move(stats)) {}
+Tracer::Tracer(std::unique_ptr<Process> process, std::shared_ptr<TraceEventBus> eventBus)
+    : process_(std::move(process)), eventBus_(std::move(eventBus)) {}
 
 Tracer::~Tracer() {
     stop();
@@ -17,7 +20,6 @@ Tracer::~Tracer() {
 
 void Tracer::start() {
     running_ = true;
-    stats_->start();
     tracerThread_ = std::thread([this] { traceLoop(); });
 }
 
@@ -67,7 +69,11 @@ void Tracer::traceLoop() {
             if (!in_syscall) {
                 struct user_regs_struct regs{};
                 if (ptrace(PTRACE_GETREGS, pid, nullptr, &regs) == 0) {
-                    stats_->recordCall(static_cast<long>(regs.orig_rax));
+                    SyscallEvent event;
+                    event.number = static_cast<long>(regs.orig_rax);
+                    event.name = syscallName(event.number);
+                    event.timestamp = std::chrono::steady_clock::now();
+                    eventBus_->publish(event);
                 }
                 in_syscall = true;
             } else {

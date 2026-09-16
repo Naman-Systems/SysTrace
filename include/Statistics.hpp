@@ -1,4 +1,7 @@
 #pragma once
+#include "ITraceObserver.hpp"
+#include "core/SyscallEvent.hpp"
+#include "core/TraceSnapshot.hpp"
 #include <atomic>
 #include <chrono>
 #include <mutex>
@@ -9,14 +12,18 @@
 
 namespace systrace {
 
-class Statistics {
+class Statistics : public ITraceObserver {
 public:
     void start();
+    void reset();
+    void record(const SyscallEvent& event);
     void recordCall(long syscallNum);
+    void onSyscall(const SyscallEvent& event) override;
 
     uint64_t totalCalls() const { return totalCalls_.load(); }
     double runtimeSeconds() const;
     std::vector<std::pair<std::string, uint64_t>> topCalls(size_t n) const;
+    TraceSnapshot snapshot(pid_t pid = -1, const std::string& processName = {}) const;
 
 private:
     mutable std::mutex mutex_;

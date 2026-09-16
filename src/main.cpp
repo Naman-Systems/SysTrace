@@ -3,6 +3,8 @@
 #include "Exporter.hpp"
 #include "Process.hpp"
 #include "Statistics.hpp"
+#include "TraceEventBus.hpp"
+#include "TracerFactory.hpp"
 #include "Tracer.hpp"
 #include <filesystem>
 #include <iostream>
@@ -38,8 +40,12 @@ int main(int argc, char* argv[]) {
     const pid_t traced_pid   = process->pid();
     const std::string traced_name = process->name();
 
-    auto stats  = std::make_shared<systrace::Statistics>();
-    auto tracer = std::make_unique<systrace::Tracer>(std::move(process), stats);
+    auto stats = std::make_shared<systrace::Statistics>();
+    auto eventBus = std::make_shared<systrace::TraceEventBus>();
+    eventBus->addObserver(*stats);
+    auto tracer = systrace::TracerFactory::create(std::move(process), eventBus);
+
+    stats->start();
 
     if (!config.outputFile.empty()) {
         auto parent = std::filesystem::path(config.outputFile).parent_path();
@@ -59,8 +65,8 @@ int main(int argc, char* argv[]) {
 
     if (!config.outputFile.empty()) {
         try {
-            systrace::Exporter{}.exportJSON(*stats, traced_pid, traced_name,
-                                             config.outputFile);
+            systrace::JsonExporter{}.exportJSON(*stats, traced_pid, traced_name,
+                                                 config.outputFile);
             std::cout << "Report saved to: " << config.outputFile << '\n';
         } catch (const std::exception& e) {
             std::cerr << "Export failed: " << e.what() << '\n';
