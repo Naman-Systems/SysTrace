@@ -1,8 +1,12 @@
 #pragma once
+
 #include <string>
 
 namespace systrace {
 
-const std::string& syscallName(long num);
+class SyscallTable {
+public:
+    static std::string resolve(long syscallNumber);
+};
 
 } // namespace systrace
