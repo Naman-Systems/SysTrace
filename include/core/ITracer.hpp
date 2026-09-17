@@ -1,14 +1,20 @@
 #pragma once
 
-#include "core/Types.hpp"
+#include "core/ITraceObserver.hpp"
 
 namespace systrace {
 
-class ITraceObserver {
+class ITracer {
 public:
-    virtual ~ITraceObserver() = default;
+    virtual ~ITracer() = default;
 
-    virtual void onSyscall(const SyscallEvent& event) = 0;
+    virtual void addObserver(ITraceObserver* observer) = 0;
+
+    virtual void start() = 0;
+
+    virtual void stop() = 0;
+
+    virtual bool isRunning() const = 0;
 };
 
 } // namespace systrace
