@@ -1,15 +1,19 @@
 #include "Tracer.hpp"
-#include "core/SyscallEvent.hpp"
 #include "SyscallTable.hpp"
+#include "core/SyscallEvent.hpp"
 #include <cerrno>
-#include <cstring>
 #include <chrono>
+#include <cstring>
+#include <spdlog/spdlog.h>
 #include <sys/ptrace.h>
 #include <sys/user.h>
 #include <sys/wait.h>
-#include <spdlog/spdlog.h>
 
 namespace systrace {
+
+namespace {
+const std::string kEmptyProcessName = "unknown";
+}
 
 Tracer::Tracer(std::unique_ptr<Process> process, std::shared_ptr<TraceEventBus> eventBus)
     : process_(std::move(process)), eventBus_(std::move(eventBus)) {}
@@ -18,19 +22,34 @@ Tracer::~Tracer() {
     stop();
 }
 
+const std::string& Tracer::processName() const {
+    return process_ ? process_->name() : kEmptyProcessName;
+}
+
 void Tracer::start() {
-    running_ = true;
+    if (running_.exchange(true)) {
+        return;
+    }
     tracerThread_ = std::thread([this] { traceLoop(); });
 }
 
 void Tracer::stop() {
-    running_ = false;
+    if (!running_.exchange(false)) {
+        return;
+    }
+
     if (tracerThread_.joinable()) {
         tracerThread_.join();
     }
 }
 
 void Tracer::traceLoop() {
+    if (!process_) {
+        spdlog::error("Tracer::traceLoop: No process attached");
+        running_ = false;
+        return;
+    }
+
     const pid_t pid = process_->pid();
     int status = 0;
 
@@ -43,27 +62,36 @@ void Tracer::traceLoop() {
     }
 
     if (waitpid(pid, &status, 0) < 0) {
-        spdlog::error("Initial waitpid failed: {}", strerror(errno));
+        spdlog::error("Initial waitpid failed for PID {}: {}", pid, strerror(errno));
         running_ = false;
         return;
     }
 
-    ptrace(PTRACE_SETOPTIONS, pid, 0,
-           reinterpret_cast<void*>(static_cast<uintptr_t>(PTRACE_O_TRACESYSGOOD)));
+    if (ptrace(PTRACE_SETOPTIONS, pid, 0,
+               reinterpret_cast<void*>(static_cast<uintptr_t>(PTRACE_O_TRACESYSGOOD))) < 0) {
+        spdlog::warn("PTRACE_SETOPTIONS failed for PID {}: {}", pid, strerror(errno));
+    }
 
     bool in_syscall = false;
 
     while (running_) {
-        if (ptrace(PTRACE_SYSCALL, pid, nullptr, nullptr) < 0) break;
+        if (ptrace(PTRACE_SYSCALL, pid, nullptr, nullptr) < 0) {
+            break;
+        }
 
-        if (waitpid(pid, &status, 0) < 0) break;
+        if (waitpid(pid, &status, 0) < 0) {
+            break;
+        }
 
         if (WIFEXITED(status) || WIFSIGNALED(status)) {
+            spdlog::info("Target process {} terminated", pid);
             running_ = false;
             break;
         }
 
-        if (!WIFSTOPPED(status)) continue;
+        if (!WIFSTOPPED(status)) {
+            continue;
+        }
 
         if (WSTOPSIG(status) == (SIGTRAP | 0x80)) {
             if (!in_syscall) {
@@ -73,7 +101,9 @@ void Tracer::traceLoop() {
                     event.number = static_cast<long>(regs.orig_rax);
                     event.name = syscallName(event.number);
                     event.timestamp = std::chrono::steady_clock::now();
-                    eventBus_->publish(event);
+                    if (eventBus_) {
+                        eventBus_->publish(event);
+                    }
                 }
                 in_syscall = true;
             } else {
@@ -82,7 +112,9 @@ void Tracer::traceLoop() {
         }
     }
 
-    ptrace(PTRACE_DETACH, pid, nullptr, nullptr);
+    if (!process_->isSpawned()) {
+        ptrace(PTRACE_DETACH, pid, nullptr, nullptr);
+    }
     running_ = false;
 }
 

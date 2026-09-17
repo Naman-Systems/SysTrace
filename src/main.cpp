@@ -1,14 +1,13 @@
 #include "CLI.hpp"
-#include "Dashboard.hpp"
 #include "Exporter.hpp"
 #include "Process.hpp"
 #include "Statistics.hpp"
+#include "SysTraceController.hpp"
 #include "TraceEventBus.hpp"
 #include "TracerFactory.hpp"
-#include "Tracer.hpp"
-#include <filesystem>
 #include <iostream>
 #include <spdlog/sinks/basic_file_sink.h>
+#include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
 
 int main(int argc, char* argv[]) {
@@ -23,7 +22,11 @@ int main(int argc, char* argv[]) {
         auto logger = spdlog::basic_logger_mt("systrace", "systrace.log", true);
         spdlog::set_default_logger(logger);
         spdlog::set_level(spdlog::level::warn);
-    } catch (...) {}
+    } catch (const spdlog::spdlog_ex& ex) {
+        auto fallbackLogger = spdlog::stderr_color_mt("systrace_fallback");
+        spdlog::set_default_logger(fallbackLogger);
+        spdlog::warn("File logger initialization failed ({}). Fallback to stderr.", ex.what());
+    }
 
     std::unique_ptr<systrace::Process> process;
     try {
@@ -37,41 +40,20 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    const pid_t traced_pid   = process->pid();
-    const std::string traced_name = process->name();
-
     auto stats = std::make_shared<systrace::Statistics>();
     auto eventBus = std::make_shared<systrace::TraceEventBus>();
     eventBus->addObserver(*stats);
+
     auto tracer = systrace::TracerFactory::create(std::move(process), eventBus);
+    auto exporter = std::make_shared<systrace::JsonExporter>();
 
-    stats->start();
-
-    if (!config.outputFile.empty()) {
-        auto parent = std::filesystem::path(config.outputFile).parent_path();
-        if (!parent.empty()) std::filesystem::create_directories(parent);
-    }
-
-    systrace::Dashboard dashboard(
+    systrace::SysTraceController controller(
+        std::move(config),
+        std::move(tracer),
         stats,
-        traced_pid,
-        traced_name,
-        [&tracer] { tracer->stop(); }
+        eventBus,
+        exporter
     );
 
-    tracer->start();
-    dashboard.run();
-    tracer->stop();
-
-    if (!config.outputFile.empty()) {
-        try {
-            systrace::JsonExporter{}.exportJSON(*stats, traced_pid, traced_name,
-                                                 config.outputFile);
-            std::cout << "Report saved to: " << config.outputFile << '\n';
-        } catch (const std::exception& e) {
-            std::cerr << "Export failed: " << e.what() << '\n';
-        }
-    }
-
-    return 0;
+    return controller.run();
 }

@@ -8,25 +8,36 @@
 
 namespace systrace {
 
-Dashboard::Dashboard(std::shared_ptr<Statistics> stats,
+Dashboard::Dashboard(std::shared_ptr<const ISnapshotProvider> snapshotProvider,
                      pid_t pid,
                      std::string processName,
-                     std::function<void()> stopCallback)
-    : stats_(std::move(stats))
+                     std::shared_ptr<ICommand> quitCmd,
+                     std::shared_ptr<ICommand> saveCmd)
+    : snapshotProvider_(std::move(snapshotProvider))
     , pid_(pid)
     , processName_(std::move(processName))
-    , stopCallback_(std::move(stopCallback)) {}
+    , quitCmd_(std::move(quitCmd))
+    , saveCmd_(std::move(saveCmd)) {}
 
 void Dashboard::stop() {
     running_ = false;
 }
 
+void Dashboard::setStatusMessage(std::string message) {
+    std::lock_guard<std::mutex> lock(statusMutex_);
+    statusMessage_ = std::move(message);
+}
+
 void Dashboard::run() {
+    if (!snapshotProvider_) {
+        return;
+    }
+
     running_ = true;
     auto screen = ftxui::ScreenInteractive::Fullscreen();
 
     auto renderer = ftxui::Renderer([this] {
-        const TraceSnapshot snapshot = stats_->snapshot(pid_, processName_);
+        const TraceSnapshot snapshot = snapshotProvider_->snapshot(pid_, processName_);
         const auto& calls = snapshot.topSyscalls;
         const uint64_t maxCount = calls.empty() ? 1 : calls[0].count;
 
@@ -56,7 +67,7 @@ void Dashboard::run() {
 
         for (const auto& [name, count] : calls) {
             const double ratio =
-                maxCount > 0 ? static_cast<double>(count) / maxCount : 0.0;
+                maxCount > 0 ? static_cast<double>(count) / static_cast<double>(maxCount) : 0.0;
             bars.push_back(ftxui::hbox({
                 ftxui::text(std::format(" {:<16}", name))
                     | ftxui::color(ftxui::Color::Cyan),
@@ -66,11 +77,23 @@ void Dashboard::run() {
             }));
         }
 
-        auto footer = ftxui::hbox({
-            ftxui::text(" [q] Quit") | ftxui::color(ftxui::Color::GrayLight),
-            ftxui::text("  [s] Save JSON") | ftxui::color(ftxui::Color::GrayLight),
-            ftxui::filler(),
-        });
+        std::string currentStatus;
+        {
+            std::lock_guard<std::mutex> lock(statusMutex_);
+            currentStatus = statusMessage_;
+        }
+
+        ftxui::Elements footerElements;
+        footerElements.push_back(ftxui::text(" [q] Quit") | ftxui::color(ftxui::Color::GrayLight));
+        if (saveCmd_) {
+            footerElements.push_back(ftxui::text("  [s] Save JSON") | ftxui::color(ftxui::Color::GrayLight));
+        }
+        if (!currentStatus.empty()) {
+            footerElements.push_back(ftxui::text("  |  " + currentStatus) | ftxui::color(ftxui::Color::Yellow));
+        }
+        footerElements.push_back(ftxui::filler());
+
+        auto footer = ftxui::hbox(std::move(footerElements));
 
         return ftxui::vbox({
             header,
@@ -87,10 +110,22 @@ void Dashboard::run() {
     auto component = ftxui::CatchEvent(renderer, [this, &screen](ftxui::Event event) {
         if (event == ftxui::Event::Character('q') ||
             event == ftxui::Event::Character('Q')) {
-            if (stopCallback_) stopCallback_();
+            if (quitCmd_) {
+                quitCmd_->execute();
+            }
             screen.ExitLoopClosure()();
             return true;
         }
+
+        if (event == ftxui::Event::Character('s') ||
+            event == ftxui::Event::Character('S')) {
+            if (saveCmd_ && saveCmd_->canExecute()) {
+                saveCmd_->execute();
+                screen.PostEvent(ftxui::Event::Custom);
+                return true;
+            }
+        }
+
         return false;
     });
 
@@ -104,7 +139,9 @@ void Dashboard::run() {
     screen.Loop(component);
     running_ = false;
 
-    if (refreshThread.joinable()) refreshThread.join();
+    if (refreshThread.joinable()) {
+        refreshThread.join();
+    }
 }
 
 } // namespace systrace

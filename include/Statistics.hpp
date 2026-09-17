@@ -1,4 +1,6 @@
 #pragma once
+
+#include "ISnapshotProvider.hpp"
 #include "ITraceObserver.hpp"
 #include "core/SyscallEvent.hpp"
 #include "core/TraceSnapshot.hpp"
@@ -12,18 +14,25 @@
 
 namespace systrace {
 
-class Statistics : public ITraceObserver {
+class Statistics : public ITraceObserver, public ISnapshotProvider {
 public:
+    Statistics();
+    ~Statistics() override = default;
+
+    // Disallow copying, allow moving
+    Statistics(const Statistics&) = delete;
+    Statistics& operator=(const Statistics&) = delete;
+
     void start();
     void reset();
     void record(const SyscallEvent& event);
     void recordCall(long syscallNum);
     void onSyscall(const SyscallEvent& event) override;
 
-    uint64_t totalCalls() const { return totalCalls_.load(); }
+    uint64_t totalCalls() const noexcept { return totalCalls_.load(std::memory_order_relaxed); }
     double runtimeSeconds() const;
     std::vector<std::pair<std::string, uint64_t>> topCalls(size_t n) const;
-    TraceSnapshot snapshot(pid_t pid = -1, const std::string& processName = {}) const;
+    TraceSnapshot snapshot(pid_t pid = -1, const std::string& processName = {}) const override;
 
 private:
     mutable std::mutex mutex_;

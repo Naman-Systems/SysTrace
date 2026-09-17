@@ -1,4 +1,5 @@
 #pragma once
+
 #include "ITracer.hpp"
 #include "Monitor.hpp"
 #include "Process.hpp"
@@ -13,12 +14,15 @@ public:
     Tracer(std::unique_ptr<Process> process, std::shared_ptr<TraceEventBus> eventBus);
     ~Tracer() override;
 
+    Tracer(const Tracer&) = delete;
+    Tracer& operator=(const Tracer&) = delete;
+
     void start() override;
     void stop() override;
     bool isRunning() const override { return Monitor::isRunning(); }
 
-    int pid() const override { return process_->pid(); }
-    const std::string& processName() const override { return process_->name(); }
+    pid_t pid() const override { return process_ ? process_->pid() : -1; }
+    const std::string& processName() const override;
 
 private:
     void traceLoop();

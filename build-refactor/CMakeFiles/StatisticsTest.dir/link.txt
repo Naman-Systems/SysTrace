@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/StatisticsTest.dir/link.d CMakeFiles/StatisticsTest.dir/tests/StatisticsTest.cpp.o CMakeFiles/StatisticsTest.dir/src/Statistics.cpp.o CMakeFiles/StatisticsTest.dir/src/SyscallTable.cpp.o -o StatisticsTest

@@ -1,3 +1,0 @@
-StatisticsTest 1 0.00630782
-SyscallTableTest 1 0.00534059
----

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <sys/types.h>
 
 namespace systrace {
 
@@ -11,7 +12,7 @@ public:
     virtual void start() = 0;
     virtual void stop() = 0;
     virtual bool isRunning() const = 0;
-    virtual int pid() const = 0;
+    virtual pid_t pid() const = 0;
     virtual const std::string& processName() const = 0;
 };
 

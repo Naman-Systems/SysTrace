@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG -Wl,--dependency-file=CMakeFiles/SyscallTableTest.dir/link.d CMakeFiles/SyscallTableTest.dir/tests/SyscallTableTest.cpp.o CMakeFiles/SyscallTableTest.dir/src/SyscallTable.cpp.o -o SyscallTableTest
