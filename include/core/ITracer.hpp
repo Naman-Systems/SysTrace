@@ -1,19 +1,14 @@
 #pragma once
 
-#include <string>
-#include <sys/types.h>
+#include "core/Types.hpp"
 
 namespace systrace {
 
-class ITracer {
+class ITraceObserver {
 public:
-    virtual ~ITracer() = default;
+    virtual ~ITraceObserver() = default;
 
-    virtual void start() = 0;
-    virtual void stop() = 0;
-    virtual bool isRunning() const = 0;
-    virtual pid_t pid() const = 0;
-    virtual const std::string& processName() const = 0;
+    virtual void onSyscall(const SyscallEvent& event) = 0;
 };
 
 } // namespace systrace

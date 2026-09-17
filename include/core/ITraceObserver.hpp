@@ -1,6 +1,6 @@
 #pragma once
 
-#include "core/SyscallEvent.hpp"
+#include "core/Types.hpp"
 
 namespace systrace {
 
