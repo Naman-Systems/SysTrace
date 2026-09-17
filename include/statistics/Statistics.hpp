@@ -1,44 +1,42 @@
 #pragma once
 
-#include "ISnapshotProvider.hpp"
-#include "ITraceObserver.hpp"
-#include "core/SyscallEvent.hpp"
-#include "core/TraceSnapshot.hpp"
-#include <atomic>
+#include "core/ITraceObserver.hpp"
+#include "core/Types.hpp"
+
 #include <chrono>
+#include <map>
 #include <mutex>
 #include <string>
-#include <unordered_map>
-#include <utility>
-#include <vector>
 
 namespace systrace {
 
-class Statistics : public ITraceObserver, public ISnapshotProvider {
+class Statistics final : public ITraceObserver {
 public:
-    Statistics();
-    ~Statistics() override = default;
+    Statistics(pid_t pid, std::string processName);
 
-    // Disallow copying, allow moving
-    Statistics(const Statistics&) = delete;
-    Statistics& operator=(const Statistics&) = delete;
-
-    void start();
-    void reset();
-    void record(const SyscallEvent& event);
-    void recordCall(long syscallNum);
     void onSyscall(const SyscallEvent& event) override;
 
-    uint64_t totalCalls() const noexcept { return totalCalls_.load(std::memory_order_relaxed); }
-    double runtimeSeconds() const;
-    std::vector<std::pair<std::string, uint64_t>> topCalls(size_t n) const;
-    TraceSnapshot snapshot(pid_t pid = -1, const std::string& processName = {}) const override;
+    TraceSnapshot snapshot() const;
+
+    void startTimer();
+
+    void stopTimer();
 
 private:
+    pid_t pid_;
+    std::string processName_;
+
     mutable std::mutex mutex_;
-    std::unordered_map<std::string, uint64_t> callCounts_;
-    std::atomic<uint64_t> totalCalls_{0};
+
+    std::map<std::string, std::uint64_t> counters_;
+
+    std::uint64_t totalCalls_{0};
+
     std::chrono::steady_clock::time_point startTime_;
+    std::chrono::steady_clock::time_point endTime_;
+
+    bool timerStarted_{false};
+    bool timerStopped_{false};
 };
 
 } // namespace systrace
