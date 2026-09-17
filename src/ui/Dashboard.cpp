@@ -1,146 +1,180 @@
-#include "Dashboard.hpp"
-#include <chrono>
-#include <format>
-#include <thread>
+#include "ui/Dashboard.hpp"
+
 #include <ftxui/component/component.hpp>
 #include <ftxui/component/screen_interactive.hpp>
 #include <ftxui/dom/elements.hpp>
 
+#include <algorithm>
+#include <chrono>
+#include <thread>
+
+using namespace ftxui;
+
 namespace systrace {
 
-Dashboard::Dashboard(std::shared_ptr<const ISnapshotProvider> snapshotProvider,
-                     pid_t pid,
-                     std::string processName,
-                     std::shared_ptr<ICommand> quitCmd,
-                     std::shared_ptr<ICommand> saveCmd)
-    : snapshotProvider_(std::move(snapshotProvider))
-    , pid_(pid)
-    , processName_(std::move(processName))
-    , quitCmd_(std::move(quitCmd))
-    , saveCmd_(std::move(saveCmd)) {}
-
-void Dashboard::stop() {
-    running_ = false;
-}
-
-void Dashboard::setStatusMessage(std::string message) {
-    std::lock_guard<std::mutex> lock(statusMutex_);
-    statusMessage_ = std::move(message);
+Dashboard::Dashboard(
+    std::function<TraceSnapshot()> snapshotProvider,
+    std::function<void()> stopCallback
+)
+    : snapshotProvider_(std::move(snapshotProvider)),
+      stopCallback_(std::move(stopCallback)) {
 }
 
 void Dashboard::run() {
-    if (!snapshotProvider_) {
-        return;
-    }
 
-    running_ = true;
-    auto screen = ftxui::ScreenInteractive::Fullscreen();
+    auto screen = ScreenInteractive::Fullscreen();
 
-    auto renderer = ftxui::Renderer([this] {
-        const TraceSnapshot snapshot = snapshotProvider_->snapshot(pid_, processName_);
-        const auto& calls = snapshot.topSyscalls;
-        const uint64_t maxCount = calls.empty() ? 1 : calls[0].count;
+    auto component = Renderer([&] {
 
-        auto header = ftxui::hbox({
-            ftxui::text(" SysTrace ") | ftxui::bold | ftxui::color(ftxui::Color::Cyan),
-            ftxui::filler(),
-            ftxui::text(" Linux System Call Monitor "),
-        }) | ftxui::bgcolor(ftxui::Color::Blue);
+        const TraceSnapshot snapshot =
+            snapshotProvider_();
 
-        auto info = ftxui::hbox({
-            ftxui::text(std::format(" PID: {}", snapshot.pid))
-                | ftxui::color(ftxui::Color::Yellow),
-            ftxui::text("  |  "),
-            ftxui::text(std::format("Process: {}", snapshot.processName))
-                | ftxui::color(ftxui::Color::Green),
-            ftxui::text("  |  "),
-            ftxui::text(std::format("Runtime: {:.1f}s", snapshot.runtimeSeconds))
-                | ftxui::color(ftxui::Color::Cyan),
-            ftxui::text("  |  "),
-            ftxui::text(std::format("Total Calls: {}", snapshot.totalCalls))
-                | ftxui::color(ftxui::Color::Magenta),
-        });
+        Elements rows;
 
-        std::vector<ftxui::Element> bars;
-        bars.push_back(ftxui::text(" Top System Calls:") | ftxui::bold);
-        bars.push_back(ftxui::separator());
+        rows.push_back(
+            hbox({
+                text(" PID: " +
+                     std::to_string(snapshot.pid)),
+                separator(),
+                text(" Process: " +
+                     snapshot.process_name),
+                separator(),
+                text(" Runtime: " +
+                     std::to_string(
+                         snapshot.runtime_seconds
+                     ).substr(0, 6) +
+                     "s"),
+                separator(),
+                text(" Calls: " +
+                     std::to_string(
+                         snapshot.total_calls))
+            })
+            | border
+        );
 
-        for (const auto& [name, count] : calls) {
-            const double ratio =
-                maxCount > 0 ? static_cast<double>(count) / static_cast<double>(maxCount) : 0.0;
-            bars.push_back(ftxui::hbox({
-                ftxui::text(std::format(" {:<16}", name))
-                    | ftxui::color(ftxui::Color::Cyan),
-                ftxui::gauge(ratio)
-                    | ftxui::size(ftxui::WIDTH, ftxui::EQUAL, 40),
-                ftxui::text(std::format("  {:>8}", count)),
-            }));
+        rows.push_back(
+            text("Top System Calls")
+            | bold
+        );
+
+        const std::size_t limit =
+            std::min<std::size_t>(
+                10,
+                snapshot.syscalls.size()
+            );
+
+        std::uint64_t maxCount = 1;
+
+        if (limit > 0) {
+            maxCount =
+                snapshot.syscalls.front().count;
         }
 
-        std::string currentStatus;
-        {
-            std::lock_guard<std::mutex> lock(statusMutex_);
-            currentStatus = statusMessage_;
+        for (std::size_t i = 0; i < limit; ++i) {
+
+            const auto& syscall =
+                snapshot.syscalls[i];
+
+            const int barLength =
+                static_cast<int>(
+                    35.0 *
+                    static_cast<double>(
+                        syscall.count
+                    ) /
+                    static_cast<double>(
+                        maxCount
+                    )
+                );
+
+            rows.push_back(
+                hbox({
+                    text(
+                        syscall.name
+                    ) | size(WIDTH, EQUAL, 18),
+
+                    text(" "),
+
+                    text(
+                        std::string(
+                            std::max(1, barLength),
+                            '#'
+                        )
+                    ),
+
+                    text(" "),
+
+                    text(
+                        std::to_string(
+                            syscall.count
+                        )
+                    )
+                })
+            );
         }
 
-        ftxui::Elements footerElements;
-        footerElements.push_back(ftxui::text(" [q] Quit") | ftxui::color(ftxui::Color::GrayLight));
-        if (saveCmd_) {
-            footerElements.push_back(ftxui::text("  [s] Save JSON") | ftxui::color(ftxui::Color::GrayLight));
-        }
-        if (!currentStatus.empty()) {
-            footerElements.push_back(ftxui::text("  |  " + currentStatus) | ftxui::color(ftxui::Color::Yellow));
-        }
-        footerElements.push_back(ftxui::filler());
+        rows.push_back(
+            separator()
+        );
 
-        auto footer = ftxui::hbox(std::move(footerElements));
+        rows.push_back(
+            text("[q] Quit")
+        );
 
-        return ftxui::vbox({
-            header,
-            ftxui::separator(),
-            info,
-            ftxui::separator(),
-            ftxui::vbox(std::move(bars)),
-            ftxui::filler(),
-            ftxui::separator(),
-            footer,
-        }) | ftxui::border;
+        return vbox(std::move(rows))
+            | border
+            | center;
     });
 
-    auto component = ftxui::CatchEvent(renderer, [this, &screen](ftxui::Event event) {
-        if (event == ftxui::Event::Character('q') ||
-            event == ftxui::Event::Character('Q')) {
-            if (quitCmd_) {
-                quitCmd_->execute();
-            }
-            screen.ExitLoopClosure()();
-            return true;
-        }
+    component = CatchEvent(
+        component,
+        [&](const Event& event) {
 
-        if (event == ftxui::Event::Character('s') ||
-            event == ftxui::Event::Character('S')) {
-            if (saveCmd_ && saveCmd_->canExecute()) {
-                saveCmd_->execute();
-                screen.PostEvent(ftxui::Event::Custom);
+            if (
+                event == Event::Character("q") ||
+                event == Event::Character("Q")
+            ) {
+
+                running_ = false;
+
+                if (stopCallback_) {
+                    stopCallback_();
+                }
+
+                screen.ExitLoopClosure()();
+
                 return true;
             }
-        }
 
-        return false;
-    });
-
-    std::thread refreshThread([this, &screen] {
-        while (running_) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(500));
-            screen.PostEvent(ftxui::Event::Custom);
+            return false;
         }
-    });
+    );
+
+    std::thread refresher(
+        [&screen, this] {
+
+            while (running_) {
+
+                std::this_thread::sleep_for(
+                    std::chrono::milliseconds(500)
+                );
+
+                if (!running_) {
+                    break;
+                }
+
+                screen.PostEvent(
+                    Event::Custom
+                );
+            }
+        }
+    );
 
     screen.Loop(component);
+
     running_ = false;
 
-    if (refreshThread.joinable()) {
-        refreshThread.join();
+    if (refresher.joinable()) {
+        refresher.join();
     }
 }
 

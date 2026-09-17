@@ -1,59 +1,93 @@
-#include "CLI.hpp"
+#include "cli/CLI.hpp"
+
 #include <iostream>
 #include <stdexcept>
 
 namespace systrace {
 
-Config CLI::parse(int argc, char* argv[]) {
-    Config cfg;
+CLIOptions CLI::parse(
+    int argc,
+    char* argv[]
+) {
+
+    CLIOptions options;
 
     for (int i = 1; i < argc; ++i) {
-        std::string arg = argv[i];
 
-        if (arg == "--help" || arg == "-h") {
-            cfg.help = true;
-            return cfg;
+        const std::string argument = argv[i];
+
+        if (argument == "--help" ||
+            argument == "-h") {
+
+            options.help = true;
         }
+        else if (argument == "--pid") {
 
-        if ((arg == "--pid" || arg == "-p") && i + 1 < argc) {
-            cfg.pid = static_cast<pid_t>(std::stoi(argv[++i]));
-            continue;
-        }
-
-        if ((arg == "--output" || arg == "-o") && i + 1 < argc) {
-            cfg.outputFile = argv[++i];
-            continue;
-        }
-
-        if (arg.substr(0, 1) != "-" && cfg.program.empty()) {
-            cfg.program = arg;
-            while (++i < argc) {
-                cfg.programArgs.push_back(argv[i]);
+            if (i + 1 >= argc) {
+                throw std::runtime_error(
+                    "--pid requires a value"
+                );
             }
+
+            options.attach = true;
+
+            options.pid =
+                static_cast<pid_t>(
+                    std::stol(argv[++i])
+                );
+        }
+        else if (argument == "--output") {
+
+            if (i + 1 >= argc) {
+                throw std::runtime_error(
+                    "--output requires a path"
+                );
+            }
+
+            options.outputPath = argv[++i];
+        }
+        else {
+
+            for (int j = i; j < argc; ++j) {
+                options.command.emplace_back(
+                    argv[j]
+                );
+            }
+
             break;
         }
     }
 
-    if (cfg.pid == -1 && cfg.program.empty()) {
-        cfg.help = true;
-    }
-
-    return cfg;
+    return options;
 }
 
-void CLI::printHelp(const std::string& progName) {
-    std::cout
-        << "Usage:\n"
-        << "  " << progName << " --pid <PID>             Attach to a running process\n"
-        << "  " << progName << " <program> [args...]     Launch and trace a program\n"
-        << "\nOptions:\n"
-        << "  -p, --pid <PID>        PID of the process to trace\n"
-        << "  -o, --output <file>    Save a JSON report on exit\n"
-        << "  -h, --help             Show this help message\n"
-        << "\nExamples:\n"
-        << "  " << progName << " --pid 1234\n"
-        << "  " << progName << " ls -la\n"
-        << "  " << progName << " --pid 5678 -o output/report.json\n";
+void CLI::printHelp() {
+
+    std::cout << R"(SysTrace - Linux System Call Tracer
+
+Usage:
+
+  systrace <program> [args...]
+
+  systrace --pid <PID>
+
+Options:
+
+  --pid <PID>       Attach to running process
+  --output <file>   Export JSON report
+  --help            Show help
+
+Examples:
+
+  systrace ls -la
+
+  systrace bash
+
+  systrace --pid 1234
+
+  systrace ls -la --output output/report.json
+
+)";
 }
 
 } // namespace systrace

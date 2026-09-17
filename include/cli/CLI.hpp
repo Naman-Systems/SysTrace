@@ -1,22 +1,32 @@
 #pragma once
+
+#include <sys/types.h>
+
 #include <string>
 #include <vector>
-#include <sys/types.h>
 
 namespace systrace {
 
-struct Config {
-    pid_t pid = -1;
-    std::string program;
-    std::vector<std::string> programArgs;
-    std::string outputFile;
-    bool help = false;
+struct CLIOptions {
+    bool help{false};
+
+    bool attach{false};
+
+    pid_t pid{0};
+
+    std::string outputPath;
+
+    std::vector<std::string> command;
 };
 
 class CLI {
 public:
-    static Config parse(int argc, char* argv[]);
-    static void printHelp(const std::string& progName);
+    static CLIOptions parse(
+        int argc,
+        char* argv[]
+    );
+
+    static void printHelp();
 };
 
 } // namespace systrace
