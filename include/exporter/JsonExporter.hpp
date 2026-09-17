@@ -1,20 +1,15 @@
 #pragma once
 
-#include "IExporter.hpp"
-#include "ISnapshotProvider.hpp"
-#include <string>
+#include "core/IExporter.hpp"
 
 namespace systrace {
 
-class JsonExporter : public IExporter {
+class JsonExporter final : public IExporter {
 public:
-    bool exportData(const TraceSnapshot& snapshot,
-                    const std::string& path) override;
-
-    void exportJSON(const ISnapshotProvider& stats,
-                    pid_t pid,
-                    const std::string& processName,
-                    const std::string& outputPath);
+    bool exportReport(
+        const TraceSnapshot& snapshot,
+        const std::string& path
+    ) override;
 };
 
 } // namespace systrace

@@ -1,48 +1,54 @@
-#include "Exporter.hpp"
-#include <fstream>
+#include "exporter/JsonExporter.hpp"
+
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
-#include <stdexcept>
+
+#include <fstream>
 
 namespace systrace {
 
-bool JsonExporter::exportData(const TraceSnapshot& snapshot,
-                              const std::string& path) {
-    try {
-        nlohmann::json j;
-        j["pid"]             = snapshot.pid;
-        j["process"]         = snapshot.processName;
-        j["total_calls"]     = snapshot.totalCalls;
-        j["runtime_seconds"] = snapshot.runtimeSeconds;
+bool JsonExporter::exportReport(
+    const TraceSnapshot& snapshot,
+    const std::string& path
+) {
 
-        auto callArray = nlohmann::json::array();
-        for (const auto& call : snapshot.topSyscalls) {
-            callArray.push_back({{"syscall", call.name}, {"count", call.count}});
-        }
-        j["syscalls"] = std::move(callArray);
+    nlohmann::json report;
 
-        std::ofstream out(path);
-        if (!out.is_open()) {
-            spdlog::error("JsonExporter::exportData: Cannot open output file {}", path);
-            return false;
-        }
+    report["pid"] = snapshot.pid;
+    report["process"] = snapshot.process_name;
+    report["total_calls"] = snapshot.total_calls;
+    report["runtime_seconds"] = snapshot.runtime_seconds;
 
-        out << j.dump(4) << '\n';
-        return true;
-    } catch (const std::exception& e) {
-        spdlog::error("JsonExporter::exportData exception: {}", e.what());
+    report["syscalls"] = nlohmann::json::array();
+
+    for (const auto& syscall : snapshot.syscalls) {
+
+        report["syscalls"].push_back({
+            {"syscall", syscall.name},
+            {"count", syscall.count}
+        });
+    }
+
+    std::ofstream file(path);
+
+    if (!file) {
+
+        spdlog::error(
+            "Failed to open output file: {}",
+            path
+        );
+
         return false;
     }
-}
 
-void JsonExporter::exportJSON(const ISnapshotProvider& stats,
-                              pid_t pid,
-                              const std::string& processName,
-                              const std::string& outputPath) {
-    TraceSnapshot snapshot = stats.snapshot(pid, processName);
-    if (!exportData(snapshot, outputPath)) {
-        throw std::runtime_error("Cannot open output file: " + outputPath);
-    }
+    file << report.dump(4);
+
+    spdlog::info(
+        "Report exported to {}",
+        path
+    );
+
+    return true;
 }
 
 } // namespace systrace
